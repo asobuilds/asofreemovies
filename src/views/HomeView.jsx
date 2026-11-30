@@ -3,7 +3,7 @@ import HeroBanner from '../components/HeroBanner';
 import MovieRow from '../components/MovieRow';
 import { HeroBannerSkeleton, MovieRowSkeleton } from '../components/SkeletonLoaders';
 import { useMovies } from '../context/MovieContext';
-import { Clapperboard, Tv, Radio, Sparkles, HardDrive, Smartphone, ShieldCheck } from 'lucide-react';
+import { Smartphone } from 'lucide-react';
 
 export default function HomeView() {
   const { movies, loading, continueWatching, navigateTo } = useMovies();

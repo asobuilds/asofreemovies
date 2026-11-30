@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, Film, ArrowRight } from 'lucide-react';
+import { Heart, ArrowRight } from 'lucide-react';
 import MovieCard from '../components/MovieCard';
 import { useMovies } from '../context/MovieContext';
 

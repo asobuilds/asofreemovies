@@ -1,21 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { 
-  Search, 
-  Filter, 
   ArrowUpDown, 
   SlidersHorizontal, 
   Film, 
   X, 
-  Sparkles,
   Clapperboard,
   Tv,
-  Radio,
-  HardDrive
+  Radio
 } from 'lucide-react';
 import MovieCard from '../components/MovieCard';
 import { MovieCardSkeleton } from '../components/SkeletonLoaders';
 import { useMovies } from '../context/MovieContext';
-import { MOCK_GENRES } from '../data/mockMovies';
 
 export default function ExploreView() {
   const { 
@@ -28,7 +23,7 @@ export default function ExploreView() {
     sortBy, 
     setSortBy,
     currentRoute,
-    navigateTo 
+    categories 
   } = useMovies();
 
   // Selected media type filter: 'all' | 'movie' | 'series' | 'tv_show'
@@ -38,6 +33,9 @@ export default function ExploreView() {
     if (currentRoute === 'tv') return 'tv_show';
     return 'all';
   });
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 18;
 
   // Filter and sort catalog
   const filteredMovies = useMemo(() => {
@@ -72,7 +70,7 @@ export default function ExploreView() {
     // Sorting
     result.sort((a, b) => {
       if (sortBy === 'rating') return b.rating - a.rating;
-      if (sortBy === 'newest') return new Date(b.releaseDate) - new Date(a.releaseDate);
+      if (sortBy === 'newest') return new Date(b.releaseDate) - new Date(b.releaseDate);
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       return 0;
     });
@@ -80,11 +78,18 @@ export default function ExploreView() {
     return result;
   }, [movies, selectedType, selectedGenre, searchQuery, sortBy, currentRoute]);
 
+  const totalPages = Math.ceil(filteredMovies.length / itemsPerPage);
+  const paginatedMovies = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredMovies.slice(start, start + itemsPerPage);
+  }, [filteredMovies, currentPage]);
+
   const handleClearFilters = () => {
     setSelectedGenre('All');
     setSearchQuery('');
     setSortBy('rating');
     setSelectedType('all');
+    setCurrentPage(1);
   };
 
   const getPageTitle = () => {
@@ -165,12 +170,13 @@ export default function ExploreView() {
             <SlidersHorizontal className="w-3.5 h-3.5 text-gray-400" />
             <select
               value={selectedGenre}
-              onChange={(e) => setSelectedGenre(e.target.value)}
+              onChange={(e) => { setSelectedGenre(e.target.value); setCurrentPage(1); }}
               className="bg-transparent font-semibold text-white focus:outline-none cursor-pointer"
             >
-              {MOCK_GENRES.map((genre) => (
+              <option value="All" className="bg-[#0b0f19] text-white">All Genres</option>
+              {(categories || []).map((genre) => (
                 <option key={genre} value={genre} className="bg-[#0b0f19] text-white">
-                  {genre === 'All' ? 'All Genres' : genre}
+                  {genre}
                 </option>
               ))}
             </select>
@@ -181,7 +187,7 @@ export default function ExploreView() {
             <ArrowUpDown className="w-3.5 h-3.5 text-gray-400" />
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
               className="bg-transparent font-semibold text-white focus:outline-none cursor-pointer"
             >
               <option value="rating" className="bg-[#0b0f19] text-white">Highest Rated</option>
@@ -204,14 +210,14 @@ export default function ExploreView() {
         </div>
       </div>
 
-      {/* Responsive Grid System: grid-cols-2 md:grid-cols-4 lg:grid-cols-6 */}
+      {/* Responsive Grid System */}
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
           {Array.from({ length: 12 }).map((_, i) => (
             <MovieCardSkeleton key={i} />
           ))}
         </div>
-      ) : filteredMovies.length === 0 ? (
+      ) : paginatedMovies.length === 0 ? (
         <div className="py-24 text-center space-y-4 max-w-md mx-auto">
           <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto text-gray-500">
             <Film className="w-8 h-8" />
@@ -230,11 +236,36 @@ export default function ExploreView() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
-          {filteredMovies.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
+            {paginatedMovies.map((movie) => (
+              <MovieCard key={movie.id} movie={movie} />
+            ))}
+          </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-3 pt-8 pb-4">
+              <button
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white disabled:opacity-30 disabled:hover:bg-white/5 transition-all"
+              >
+                Previous
+              </button>
+              <span className="text-xs text-gray-400 font-medium px-2">
+                Page {currentPage} of {totalPages}
+              </span>
+              <button
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white disabled:opacity-30 disabled:hover:bg-white/5 transition-all"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       )}
 
     </div>

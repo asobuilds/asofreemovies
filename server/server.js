@@ -418,15 +418,25 @@ app.get('/api/movies/:id', async (req, res) => {
     const item = await detailRes.json();
     const movie = transformTmdbItem(item, isTv ? 'series' : 'movie', 0);
 
-    const [creditsRes, similarRes, recRes] = await Promise.allSettled([
+    const [creditsRes, similarRes, recRes, videosRes] = await Promise.allSettled([
       fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/credits?${authParam}`, { headers }),
       fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/similar?${authParam}`, { headers }),
-      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/recommendations?${authParam}`, { headers })
+      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/recommendations?${authParam}`, { headers }),
+      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/videos?${authParam}`, { headers })
     ]);
 
     if (creditsRes.status === 'fulfilled' && creditsRes.value.ok) {
       const creditsData = await creditsRes.value.json();
-      movie.cast = (creditsData.cast || []).slice(0, 5).map(c => c.name);
+      movie.cast = (creditsData.cast || []).slice(0, 6).map(c => c.name);
+      movie.crew = (creditsData.crew || []).filter(c => c.job === 'Director' || c.job === 'Producer' || c.job === 'Writer' || c.job === 'Screenplay').slice(0, 3).map(c => ({ name: c.name, job: c.job }));
+    }
+
+    if (videosRes.status === 'fulfilled' && videosRes.value.ok) {
+      const vidData = await videosRes.value.json();
+      const trailer = (vidData.results || []).find(v => v.type === 'Trailer' && v.site === 'YouTube');
+      if (trailer) {
+        movie.trailerKey = trailer.key;
+      }
     }
 
     let similar = [];
