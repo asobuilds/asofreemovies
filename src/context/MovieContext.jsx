@@ -1,16 +1,18 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { MOCK_MOVIES, MOCK_CATEGORIES } from '../data/mockMovies';
 import { movieApi } from '../services/movieApi';
+import { useAuth } from './AuthContext';
 
 const MovieContext = createContext();
 
 export function MovieProvider({ children }) {
+  const { currentUser } = useAuth();
   const [movies, setMovies] = useState(MOCK_MOVIES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [apiSource, setApiSource] = useState('local');
 
-  // Navigation route: 'home' | 'movies' | 'series' | 'tv' | 'trending' | 'mylist' | 'explore' | 'watch' | 'downloads'
+  // Navigation route: 'home' | 'movies' | 'series' | 'tv' | 'trending' | 'mylist' | 'explore' | 'watch' | 'downloads' | 'history'
   const [currentRoute, setCurrentRoute] = useState('home');
   const [activeMovie, setActiveMovie] = useState(null);
 
@@ -19,15 +21,14 @@ export function MovieProvider({ children }) {
   const [selectedGenre, setSelectedGenre] = useState('All');
   const [sortBy, setSortBy] = useState('rating'); // 'rating' | 'newest' | 'title'
 
-  // Watchlist persisted state
-  const [watchlist, setWatchlist] = useState(() => {
-    try {
-      const saved = localStorage.getItem('asofree_my_list');
-      return saved ? JSON.parse(saved) : ['mov-01', 'ser-01'];
-    } catch {
-      return ['mov-01', 'ser-01'];
-    }
-  });
+  // Watchlist, Continue Watching, History state
+  const [watchlist, setWatchlist] = useState(['mov-01', 'ser-01']);
+  const [continueWatching, setContinueWatching] = useState([
+    { movieId: 'mov-01', progress: 0.45, duration: 672, updatedAt: new Date().toISOString() }
+  ]);
+  const [viewingHistory, setViewingHistory] = useState([
+    { movieId: 'mov-01', watchedAt: new Date().toISOString() }
+  ]);
 
   // Download Modal state
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
@@ -41,27 +42,57 @@ export function MovieProvider({ children }) {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // Sync user-specific data from backend when user changes
   useEffect(() => {
-    try {
-      localStorage.setItem('asofree_my_list', JSON.stringify(watchlist));
-    } catch (err) {
-      console.error('Failed to sync watchlist', err);
-    }
-  }, [watchlist]);
+    if (!currentUser) return;
+    const userId = currentUser.id;
+
+    // Fetch watchlist
+    fetch(`/api/user/watchlist/${userId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.watchlist) setWatchlist(data.watchlist);
+      })
+      .catch(() => {});
+
+    // Fetch continue watching
+    fetch(`/api/user/continue-watching/${userId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.continueWatching) setContinueWatching(data.continueWatching);
+      })
+      .catch(() => {});
+
+    // Fetch history
+    fetch(`/api/user/history/${userId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.history) setViewingHistory(data.history);
+      })
+      .catch(() => {});
+  }, [currentUser]);
 
   // Initial Data Fetching from backend /api/movies
   useEffect(() => {
     loadCatalog();
   }, []);
 
+  const [genres, setGenres] = useState(MOCK_CATEGORIES);
+
   const loadCatalog = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const result = await movieApi.fetchCatalog();
+      const [result, liveGenres] = await Promise.all([
+        movieApi.fetchCatalog(),
+        movieApi.fetchGenres()
+      ]);
       setMovies(result.data);
       setApiSource(result.source);
+      if (liveGenres && liveGenres.length > 0) {
+        setGenres(liveGenres);
+      }
       
       const featured = result.data.find((m) => m.isFeatured) || result.data[0];
       setActiveMovie(featured);
@@ -89,19 +120,74 @@ export function MovieProvider({ children }) {
     }
   };
 
-  const toggleWatchlist = (movieId) => {
+  const toggleWatchlist = async (movieId) => {
     const target = movies.find((m) => m.id === movieId);
     const title = target ? target.title : 'Title';
+    const isAdding = !watchlist.includes(movieId);
+
+    if (isAdding) {
+      showToast(`Saved "${title}" to My List`, 'watchlist');
+    } else {
+      showToast(`Removed "${title}" from My List`, 'info');
+    }
 
     setWatchlist((prev) => {
       if (prev.includes(movieId)) {
-        showToast(`Removed "${title}" from My List`, 'info');
         return prev.filter((id) => id !== movieId);
       } else {
-        showToast(`Saved "${title}" to My List`, 'watchlist');
         return [...prev, movieId];
       }
     });
+
+    if (currentUser) {
+      try {
+        await fetch(`/api/user/watchlist/${currentUser.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movieId })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const updateContinueWatching = async (movieId, progress, duration) => {
+    setContinueWatching((prev) => {
+      const filtered = prev.filter(item => item.movieId !== movieId);
+      return [{ movieId, progress, duration, updatedAt: new Date().toISOString() }, ...filtered].slice(0, 10);
+    });
+
+    if (currentUser) {
+      try {
+        await fetch(`/api/user/continue-watching/${currentUser.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movieId, progress, duration })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const addToHistory = async (movieId) => {
+    setViewingHistory((prev) => {
+      const filtered = prev.filter(item => item.movieId !== movieId);
+      return [{ movieId, watchedAt: new Date().toISOString() }, ...filtered].slice(0, 30);
+    });
+
+    if (currentUser) {
+      try {
+        await fetch(`/api/user/history/${currentUser.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movieId })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
   };
 
   const openDownloadModal = (movie) => {
@@ -117,6 +203,7 @@ export function MovieProvider({ children }) {
   const navigateToWatch = (movie) => {
     setActiveMovie(movie);
     setCurrentRoute('watch');
+    addToHistory(movie.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -129,7 +216,7 @@ export function MovieProvider({ children }) {
     movies,
     loading,
     error,
-    categories: MOCK_CATEGORIES,
+    categories: genres,
     currentRoute,
     navigateTo,
     activeMovie,
@@ -137,6 +224,10 @@ export function MovieProvider({ children }) {
     navigateToWatch,
     watchlist,
     toggleWatchlist,
+    continueWatching,
+    updateContinueWatching,
+    viewingHistory,
+    addToHistory,
     isDownloadModalOpen,
     downloadTargetMovie,
     openDownloadModal,

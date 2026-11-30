@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { 
   Play, 
   Pause, 
@@ -44,6 +44,44 @@ export default function VideoPlayerModal({
   const qualities = ['4K UHD', '1080p FHD', '720p HD', '480p SD'];
   const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
+  const togglePlay = useCallback(() => {
+    if (!videoRef.current) return;
+    if (videoRef.current.paused) {
+      videoRef.current.play();
+      setIsPlaying(true);
+    } else {
+      videoRef.current.pause();
+      setIsPlaying(false);
+    }
+  }, []);
+
+  const seekRelative = useCallback((seconds) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = Math.max(0, Math.min(duration, videoRef.current.currentTime + seconds));
+    }
+  }, [duration]);
+
+  const toggleMute = useCallback(() => {
+    if (!videoRef.current) return;
+    if (isMuted) {
+      videoRef.current.muted = false;
+      videoRef.current.volume = volume || 0.5;
+      setIsMuted(false);
+    } else {
+      videoRef.current.muted = true;
+      setIsMuted(true);
+    }
+  }, [isMuted, volume]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!containerRef.current) return;
+    if (!document.fullscreenElement) {
+      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  }, []);
+
   // Auto-hide controls
   const handleMouseMove = () => {
     setShowControls(true);
@@ -78,20 +116,9 @@ export default function VideoPlayerModal({
       window.removeEventListener('keydown', handleKeyDown);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     };
-  }, [isPlaying, isMuted, isFullscreen, showSettingsMenu]);
+  }, [togglePlay, toggleFullscreen, toggleMute, seekRelative, onClose]);
 
   // Video event handlers
-  const togglePlay = () => {
-    if (!videoRef.current) return;
-    if (videoRef.current.paused) {
-      videoRef.current.play();
-      setIsPlaying(true);
-    } else {
-      videoRef.current.pause();
-      setIsPlaying(false);
-    }
-  };
-
   const handleTimeUpdate = () => {
     if (videoRef.current) {
       setCurrentTime(videoRef.current.currentTime);
@@ -114,12 +141,6 @@ export default function VideoPlayerModal({
     }
   };
 
-  const seekRelative = (seconds) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = Math.max(0, Math.min(duration, videoRef.current.currentTime + seconds));
-    }
-  };
-
   const handleVolumeChange = (e) => {
     const val = parseFloat(e.target.value);
     setVolume(val);
@@ -127,18 +148,6 @@ export default function VideoPlayerModal({
       videoRef.current.volume = val;
       if (val === 0) setIsMuted(true);
       else setIsMuted(false);
-    }
-  };
-
-  const toggleMute = () => {
-    if (!videoRef.current) return;
-    if (isMuted) {
-      videoRef.current.muted = false;
-      videoRef.current.volume = volume || 0.5;
-      setIsMuted(false);
-    } else {
-      videoRef.current.muted = true;
-      setIsMuted(true);
     }
   };
 
@@ -152,15 +161,6 @@ export default function VideoPlayerModal({
     setSelectedQuality(q);
     showPlayerToast(`Switched stream quality to ${q}`);
     setShowSettingsMenu(false);
-  };
-
-  const toggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
-    }
   };
 
   const togglePiP = async () => {

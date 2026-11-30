@@ -13,6 +13,7 @@ import HomeView from './views/HomeView';
 import ExploreView from './views/ExploreView';
 import WatchView from './views/WatchView';
 import MyListView from './views/MyListView';
+import HistoryView from './views/HistoryView';
 
 function AppContent() {
   const { currentRoute, toastMessage } = useMovies();
@@ -33,6 +34,8 @@ function AppContent() {
         return <WatchView />;
       case 'mylist':
         return <MyListView />;
+      case 'history':
+        return <HistoryView />;
       default:
         return <HomeView />;
     }
@@ -53,7 +56,7 @@ function AppContent() {
       />
 
       {/* Main Dynamic View */}
-      <main className="flex-1">
+      <main className="flex-1 lg:ml-72 transition-all duration-300">
         {renderCurrentView()}
       </main>
 

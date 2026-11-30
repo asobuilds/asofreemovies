@@ -262,7 +262,6 @@ app.get('/api/movies', async (req, res) => {
   try {
     const apiKey = TMDB_API_KEY ? TMDB_API_KEY.trim() : '';
 
-    // If no TMDB API key in server/.env, serve rich local catalog
     if (!apiKey) {
       return res.json({
         data: FALLBACK_MEDIA,
@@ -271,7 +270,6 @@ app.get('/api/movies', async (req, res) => {
       });
     }
 
-    // Return cached catalog if fresh
     const now = Date.now();
     if (cachedCatalog && (now - lastCacheTime < CACHE_DURATION)) {
       return res.json({ data: cachedCatalog, source: 'cache', cached: true });
@@ -287,28 +285,61 @@ app.get('/api/movies', async (req, res) => {
       return `${TMDB_BASE_URL}${endpoint}${sep}${authParam}${params}`;
     };
 
-    const [moviesRes, tvRes, trendingRes] = await Promise.allSettled([
-      fetch(fetchUrl('/discover/movie', '&sort_by=popularity.desc&page=1'), { headers }),
-      fetch(fetchUrl('/discover/tv', '&sort_by=popularity.desc&page=1'), { headers }),
-      fetch(fetchUrl('/trending/all/week'), { headers })
+    // Fetch multiple pages and categories concurrently to load hundreds of titles from TMDB
+    const [
+      trendingMovieRes,
+      popularMovie1,
+      popularMovie2,
+      topRatedMovieRes,
+      nowPlayingRes,
+      upcomingRes,
+      trendingTvRes,
+      popularTvRes,
+      topRatedTvRes
+    ] = await Promise.allSettled([
+      fetch(fetchUrl('/trending/movie/week'), { headers }),
+      fetch(fetchUrl('/movie/popular', '&page=1'), { headers }),
+      fetch(fetchUrl('/movie/popular', '&page=2'), { headers }),
+      fetch(fetchUrl('/movie/top_rated', '&page=1'), { headers }),
+      fetch(fetchUrl('/movie/now_playing', '&page=1'), { headers }),
+      fetch(fetchUrl('/movie/upcoming', '&page=1'), { headers }),
+      fetch(fetchUrl('/trending/tv/week'), { headers }),
+      fetch(fetchUrl('/tv/popular', '&page=1'), { headers }),
+      fetch(fetchUrl('/tv/top_rated', '&page=1'), { headers })
     ]);
 
     let combined = [];
+    const promises = [];
 
-    if (trendingRes.status === 'fulfilled' && trendingRes.value.ok) {
-      const d = await trendingRes.value.json();
-      combined.push(...(d.results || []).slice(0, 10).map((item, idx) => transformTmdbItem(item, null, idx)));
+    if (trendingMovieRes.status === 'fulfilled' && trendingMovieRes.value.ok) {
+      promises.push(trendingMovieRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx), category: 'Trending Now' }))));
+    }
+    if (popularMovie1.status === 'fulfilled' && popularMovie1.value.ok) {
+      promises.push(popularMovie1.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx + 20), category: 'Popular Movies' }))));
+    }
+    if (popularMovie2.status === 'fulfilled' && popularMovie2.value.ok) {
+      promises.push(popularMovie2.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx + 40), category: 'Popular Movies' }))));
+    }
+    if (topRatedMovieRes.status === 'fulfilled' && topRatedMovieRes.value.ok) {
+      promises.push(topRatedMovieRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx + 60), category: 'Top Rated' }))));
+    }
+    if (nowPlayingRes.status === 'fulfilled' && nowPlayingRes.value.ok) {
+      promises.push(nowPlayingRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx + 80), category: 'Now Playing' }))));
+    }
+    if (upcomingRes.status === 'fulfilled' && upcomingRes.value.ok) {
+      promises.push(upcomingRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'movie', idx + 100), category: 'Upcoming' }))));
+    }
+    if (trendingTvRes.status === 'fulfilled' && trendingTvRes.value.ok) {
+      promises.push(trendingTvRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'series', idx + 120), category: 'Trending Series' }))));
+    }
+    if (popularTvRes.status === 'fulfilled' && popularTvRes.value.ok) {
+      promises.push(popularTvRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'tv_show', idx + 140), category: 'Popular TV Shows' }))));
+    }
+    if (topRatedTvRes.status === 'fulfilled' && topRatedTvRes.value.ok) {
+      promises.push(topRatedTvRes.value.json().then(d => (d.results || []).forEach((item, idx) => combined.push({ ...transformTmdbItem(item, 'series', idx + 160), category: 'Top Rated Series' }))));
     }
 
-    if (moviesRes.status === 'fulfilled' && moviesRes.value.ok) {
-      const d = await moviesRes.value.json();
-      combined.push(...(d.results || []).slice(0, 15).map((item, idx) => transformTmdbItem(item, 'movie', idx + 10)));
-    }
-
-    if (tvRes.status === 'fulfilled' && tvRes.value.ok) {
-      const d = await tvRes.value.json();
-      combined.push(...(d.results || []).slice(0, 15).map((item, idx) => transformTmdbItem(item, idx % 2 === 0 ? 'series' : 'tv_show', idx + 25)));
-    }
+    await Promise.all(promises);
 
     // Deduplicate items by ID
     const map = new Map();
@@ -333,6 +364,87 @@ app.get('/api/movies', async (req, res) => {
   } catch (error) {
     console.error('Server error fetching movies:', error);
     return res.json({ data: FALLBACK_MEDIA, source: 'fallback', error: error.message });
+  }
+});
+
+// GET /api/genres - Fetches dynamic real TMDB movie and TV genres
+app.get('/api/genres', async (req, res) => {
+  try {
+    const apiKey = TMDB_API_KEY ? TMDB_API_KEY.trim() : '';
+    if (!apiKey) {
+      return res.json({ genres: ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Fantasy', 'Horror', 'Sci-Fi', 'Thriller'] });
+    }
+    const authParam = apiKey.startsWith('eyJ') ? '' : `api_key=${apiKey}`;
+    const headers = apiKey.startsWith('eyJ') ? { Authorization: `Bearer ${apiKey}` } : {};
+    const [movieGenresRes, tvGenresRes] = await Promise.all([
+      fetch(`${TMDB_BASE_URL}/genre/movie/list?${authParam}`, { headers }),
+      fetch(`${TMDB_BASE_URL}/genre/tv/list?${authParam}`, { headers })
+    ]);
+    const movieData = movieGenresRes.ok ? await movieGenresRes.json() : { genres: [] };
+    const tvData = tvGenresRes.ok ? await tvGenresRes.json() : { genres: [] };
+    const set = new Set();
+    [...(movieData.genres || []), ...(tvData.genres || [])].forEach(g => set.add(g.name));
+    return res.json({ genres: Array.from(set) });
+  } catch {
+    return res.json({ genres: ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Drama', 'Fantasy', 'Horror', 'Sci-Fi', 'Thriller'] });
+  }
+});
+
+// GET /api/movies/:id - Fetches movie details, similar movies, and recommendations
+app.get('/api/movies/:id', async (req, res) => {
+  const { id } = req.params;
+  const tmdbId = id.replace('tmdb-', '');
+  const apiKey = TMDB_API_KEY ? TMDB_API_KEY.trim() : '';
+  if (!apiKey || isNaN(tmdbId)) {
+    const found = FALLBACK_MEDIA.find(m => m.id === id) || FALLBACK_MEDIA[0];
+    return res.json({ movie: found, similar: FALLBACK_MEDIA, recommendations: FALLBACK_MEDIA });
+  }
+
+  try {
+    const authParam = apiKey.startsWith('eyJ') ? '' : `api_key=${apiKey}`;
+    const headers = apiKey.startsWith('eyJ') ? { Authorization: `Bearer ${apiKey}` } : {};
+    
+    let detailRes = await fetch(`${TMDB_BASE_URL}/movie/${tmdbId}?${authParam}`, { headers });
+    let isTv = false;
+    if (!detailRes.ok) {
+      detailRes = await fetch(`${TMDB_BASE_URL}/tv/${tmdbId}?${authParam}`, { headers });
+      isTv = true;
+    }
+
+    if (!detailRes.ok) {
+      return res.status(404).json({ error: 'Movie not found' });
+    }
+
+    const item = await detailRes.json();
+    const movie = transformTmdbItem(item, isTv ? 'series' : 'movie', 0);
+
+    const [creditsRes, similarRes, recRes] = await Promise.allSettled([
+      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/credits?${authParam}`, { headers }),
+      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/similar?${authParam}`, { headers }),
+      fetch(`${TMDB_BASE_URL}/${isTv ? 'tv' : 'movie'}/${tmdbId}/recommendations?${authParam}`, { headers })
+    ]);
+
+    if (creditsRes.status === 'fulfilled' && creditsRes.value.ok) {
+      const creditsData = await creditsRes.value.json();
+      movie.cast = (creditsData.cast || []).slice(0, 5).map(c => c.name);
+    }
+
+    let similar = [];
+    if (similarRes.status === 'fulfilled' && similarRes.value.ok) {
+      const simData = await similarRes.value.json();
+      similar = (simData.results || []).map((it, idx) => transformTmdbItem(it, isTv ? 'series' : 'movie', idx));
+    }
+
+    let recommendations = [];
+    if (recRes.status === 'fulfilled' && recRes.value.ok) {
+      const recData = await recRes.value.json();
+      recommendations = (recData.results || []).map((it, idx) => transformTmdbItem(it, isTv ? 'series' : 'movie', idx));
+    }
+
+    return res.json({ movie, similar, recommendations });
+  } catch (err) {
+    console.error('Detail fetch error:', err);
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -373,6 +485,184 @@ app.get('/api/movies/search', async (req, res) => {
     console.error('Search error:', err);
     return res.json({ results: [] });
   }
+});
+
+// ==============================================================
+// Phase 2 User Profiles, Cloud Sync, Continue Watching & History DB Stores
+// ==============================================================
+const AVATAR_OPTIONS = [
+  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80",
+  "https://images.unsplash.com/photo-1527980965255-d3b416303d12?auto=format&fit=crop&w=200&q=80"
+];
+
+const INITIAL_ASOBUILDS_ACCOUNT = {
+  id: 'usr-asobuilds',
+  name: 'Asobuilds',
+  email: 'agenesunday143@gmail.com',
+  password: 'Aso123',
+  avatar: AVATAR_OPTIONS[1],
+  plan: 'VIP All-Access Pass',
+  role: 'Owner & Member',
+  createdAt: new Date().toISOString()
+};
+
+const usersDB = new Map([[INITIAL_ASOBUILDS_ACCOUNT.email.toLowerCase(), INITIAL_ASOBUILDS_ACCOUNT]]);
+const watchlistsDB = new Map([['usr-asobuilds', ['mov-01', 'ser-01']]]);
+const continueWatchingDB = new Map([['usr-asobuilds', [
+  { movieId: 'mov-01', progress: 0.45, duration: 672, updatedAt: new Date().toISOString() }
+]]]);
+const historyDB = new Map([['usr-asobuilds', [
+  { movieId: 'mov-01', watchedAt: new Date().toISOString() }
+]]]);
+
+// Auth Endpoints
+app.post('/api/auth/register', (req, res) => {
+  const { name, email, password, avatar } = req.body;
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email and password are required.' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  if (usersDB.has(normalizedEmail)) {
+    return res.status(400).json({ error: 'User with this email already exists.' });
+  }
+
+  const newUser = {
+    id: `usr-${Date.now()}`,
+    name: name.trim(),
+    email: normalizedEmail,
+    password,
+    avatar: avatar || AVATAR_OPTIONS[Math.floor(Math.random() * AVATAR_OPTIONS.length)],
+    plan: 'Free Unlimited HD',
+    role: 'Member',
+    createdAt: new Date().toISOString()
+  };
+
+  usersDB.set(normalizedEmail, newUser);
+  watchlistsDB.set(newUser.id, ['mov-01']);
+  continueWatchingDB.set(newUser.id, []);
+  historyDB.set(newUser.id, []);
+
+  return res.json({ user: newUser });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = usersDB.get(normalizedEmail);
+
+  if (!user || user.password !== password) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+
+  return res.json({ user });
+});
+
+// Profile Endpoints
+app.get('/api/user/profile/:userId', (req, res) => {
+  const { userId } = req.params;
+  for (const u of usersDB.values()) {
+    if (u.id === userId) {
+      return res.json({ user: u });
+    }
+  }
+  return res.status(404).json({ error: 'User not found.' });
+});
+
+app.put('/api/user/profile/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { name, avatar, plan } = req.body;
+  
+  let targetUser = null;
+  for (const u of usersDB.values()) {
+    if (u.id === userId) {
+      targetUser = u;
+      break;
+    }
+  }
+
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+
+  if (name) targetUser.name = name.trim();
+  if (avatar) targetUser.avatar = avatar;
+  if (plan) targetUser.plan = plan;
+
+  usersDB.set(targetUser.email.toLowerCase(), targetUser);
+  return res.json({ user: targetUser });
+});
+
+// Watchlist Endpoints
+app.get('/api/user/watchlist/:userId', (req, res) => {
+  const { userId } = req.params;
+  const watchlist = watchlistsDB.get(userId) || [];
+  return res.json({ watchlist });
+});
+
+app.post('/api/user/watchlist/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { movieId } = req.body;
+  if (!movieId) return res.status(400).json({ error: 'movieId required.' });
+
+  let list = watchlistsDB.get(userId) || [];
+  if (list.includes(movieId)) {
+    list = list.filter(id => id !== movieId);
+  } else {
+    list.push(movieId);
+  }
+  watchlistsDB.set(userId, list);
+  return res.json({ watchlist: list });
+});
+
+// Continue Watching Endpoints
+app.get('/api/user/continue-watching/:userId', (req, res) => {
+  const { userId } = req.params;
+  const list = continueWatchingDB.get(userId) || [];
+  return res.json({ continueWatching: list });
+});
+
+app.post('/api/user/continue-watching/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { movieId, progress, duration } = req.body;
+  if (!movieId) return res.status(400).json({ error: 'movieId required.' });
+
+  let list = continueWatchingDB.get(userId) || [];
+  list = list.filter(item => item.movieId !== movieId);
+  list.unshift({
+    movieId,
+    progress: progress || 0,
+    duration: duration || 0,
+    updatedAt: new Date().toISOString()
+  });
+  // Keep last 10
+  if (list.length > 10) list = list.slice(0, 10);
+  continueWatchingDB.set(userId, list);
+  return res.json({ continueWatching: list });
+});
+
+app.get('/api/user/history/:userId', (req, res) => {
+  const { userId } = req.params;
+  const history = historyDB.get(userId) || [];
+  return res.json({ history });
+});
+
+app.post('/api/user/history/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { movieId } = req.body;
+  if (!movieId) return res.status(400).json({ error: 'movieId required.' });
+
+  let history = historyDB.get(userId) || [];
+  history = history.filter(item => item.movieId !== movieId);
+  history.unshift({ movieId, watchedAt: new Date().toISOString() });
+  if (history.length > 30) history = history.slice(0, 30);
+  historyDB.set(userId, history);
+  return res.json({ history });
 });
 
 // Start Express Server

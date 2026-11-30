@@ -9,7 +9,7 @@ export default function MyListView() {
   const watchlistMovies = movies.filter((m) => watchlist.includes(m.id));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-8 animate-fade-in lg:pl-72">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-8 animate-fade-in">
       
       {/* Header */}
       <div className="pb-6 border-b border-white/10">

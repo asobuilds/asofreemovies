@@ -6,11 +6,11 @@ import { useMovies } from '../context/MovieContext';
 import { Clapperboard, Tv, Radio, Sparkles, HardDrive, Smartphone, ShieldCheck } from 'lucide-react';
 
 export default function HomeView() {
-  const { movies, loading, categories, navigateTo } = useMovies();
+  const { movies, loading, continueWatching, navigateTo } = useMovies();
 
   if (loading) {
     return (
-      <div className="space-y-6 lg:pl-72">
+      <div className="space-y-6">
         <HeroBannerSkeleton />
         <MovieRowSkeleton count={5} />
         <MovieRowSkeleton count={5} />
@@ -23,9 +23,12 @@ export default function HomeView() {
   const seriesList = movies.filter((m) => m.type === 'series');
   const tvShowsList = movies.filter((m) => m.type === 'tv_show');
   const trendingList = movies.filter((m) => m.category === 'Trending Now' || m.rating >= 8.8);
+  const continueWatchingMovies = continueWatching
+    .map(c => movies.find(m => m.id === c.movieId))
+    .filter(Boolean);
 
   return (
-    <div className="space-y-4 lg:pl-72 animate-fade-in">
+    <div className="space-y-4 animate-fade-in">
       
       {/* Immersive Featured Spotlight Slider */}
       <HeroBanner featuredMovies={featuredMovies.length > 0 ? featuredMovies : movies.slice(0, 3)} />
@@ -72,6 +75,15 @@ export default function HomeView() {
       {/* Distinct Vertically Stacked Categories */}
       <div className="max-w-7xl mx-auto space-y-4 pt-2">
         
+        {/* Continue Watching Row */}
+        {continueWatchingMovies.length > 0 && (
+          <MovieRow
+            title="⏱️ Continue Watching"
+            subtitle="Resume your recently streamed titles"
+            movies={continueWatchingMovies}
+          />
+        )}
+
         {/* 1. Trending Now */}
         <MovieRow
           title="🔥 Trending Right Now"

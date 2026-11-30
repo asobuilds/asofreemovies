@@ -14,7 +14,8 @@ import {
   HardDrive,
   Radio,
   ShieldCheck,
-  Smartphone
+  Smartphone,
+  Clock
 } from 'lucide-react';
 import { useMovies } from '../context/MovieContext';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +48,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { id: 'tv', label: 'TV Shows', icon: Radio, count: null },
     { id: 'trending', label: 'Trending & Charts', icon: Flame, count: null },
     { id: 'mylist', label: 'My Watchlist', icon: Heart, count: watchlist.length },
+    { id: 'history', label: 'Viewing History', icon: Clock, count: null },
     { id: 'downloads', label: 'Compressed Vault', icon: HardDrive, count: null },
   ];
 

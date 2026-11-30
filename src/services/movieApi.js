@@ -50,6 +50,29 @@ class MovieApiClient {
       return null;
     }
   }
+
+  async fetchGenres() {
+    try {
+      const response = await fetch('/api/genres');
+      if (!response.ok) return null;
+      const result = await response.json();
+      return result.genres || null;
+    } catch (err) {
+      console.warn('Backend genres error:', err.message);
+      return null;
+    }
+  }
+
+  async fetchMovieDetails(id) {
+    try {
+      const response = await fetch(`/api/movies/${id}`);
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (err) {
+      console.warn('Backend movie details error:', err.message);
+      return null;
+    }
+  }
 }
 
 export const movieApi = new MovieApiClient();

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { 
   Play, 
   Pause, 
@@ -10,17 +10,10 @@ import {
   Minimize, 
   Subtitles, 
   PictureInPicture, 
-  Settings, 
   Download, 
   Heart, 
   Check, 
   Star, 
-  Calendar, 
-  Clock, 
-  Film, 
-  Tv, 
-  Sparkles, 
-  ShieldCheck, 
   Share2, 
   ArrowLeft,
   Smartphone,
@@ -59,27 +52,49 @@ export default function WatchView() {
 
   const controlsTimeoutRef = useRef(null);
 
-  if (!activeMovie) {
-    return (
-      <div className="pt-32 pb-20 text-center text-gray-400">
-        <p>No title selected.</p>
-        <button
-          onClick={() => navigateTo('home')}
-          className="mt-4 px-4 py-2 bg-[#E50914] text-white rounded-xl text-sm font-bold"
-        >
-          Return Home
-        </button>
-      </div>
-    );
-  }
+  const togglePlay = useCallback(() => {
+    if (!videoRef.current) return;
+    if (videoRef.current.paused) {
+      setIsVideoLoading(true);
+      videoRef.current.play()
+        .then(() => {
+          setIsPlaying(true);
+          setHasStartedPlaying(true);
+          setIsVideoLoading(false);
+        })
+        .catch(() => setIsVideoLoading(false));
+    } else {
+      videoRef.current.pause();
+      setIsPlaying(false);
+    }
+  }, []);
 
-  const movie = activeMovie;
-  const isInWatchlist = watchlist.includes(movie.id);
+  const seekRelative = useCallback((seconds) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = Math.max(0, Math.min(videoRef.current.duration || duration, videoRef.current.currentTime + seconds));
+    }
+  }, [duration]);
 
-  // Recommended "More Like This"
-  const recommendedMovies = movies
-    .filter((m) => m.id !== movie.id && m.genre.some((g) => movie.genre.includes(g)))
-    .slice(0, 6);
+  const toggleMute = useCallback(() => {
+    if (!videoRef.current) return;
+    if (isMuted) {
+      videoRef.current.muted = false;
+      videoRef.current.volume = volume || 0.8;
+      setIsMuted(false);
+    } else {
+      videoRef.current.muted = true;
+      setIsMuted(true);
+    }
+  }, [isMuted, volume]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!playerWrapperRef.current) return;
+    if (!document.fullscreenElement) {
+      playerWrapperRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  }, []);
 
   const handleMouseMove = () => {
     setShowControls(true);
@@ -112,24 +127,28 @@ export default function WatchView() {
       window.removeEventListener('keydown', handleKeyDown);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     };
-  }, [isPlaying, isMuted, isFullscreen, duration, showSpeedMenu]);
+  }, [togglePlay, toggleFullscreen, toggleMute, seekRelative]);
 
-  const togglePlay = () => {
-    if (!videoRef.current) return;
-    if (videoRef.current.paused) {
-      setIsVideoLoading(true);
-      videoRef.current.play()
-        .then(() => {
-          setIsPlaying(true);
-          setHasStartedPlaying(true);
-          setIsVideoLoading(false);
-        })
-        .catch(() => setIsVideoLoading(false));
-    } else {
-      videoRef.current.pause();
-      setIsPlaying(false);
-    }
-  };
+  const movie = activeMovie;
+  const isInWatchlist = movie ? watchlist.includes(movie.id) : false;
+
+  const recommendedMovies = movie && movies
+    ? movies.filter((m) => m.id !== movie.id && m.genre.some((g) => movie.genre.includes(g))).slice(0, 6)
+    : [];
+
+  if (!activeMovie) {
+    return (
+      <div className="pt-32 pb-20 text-center text-gray-400">
+        <p>No title selected.</p>
+        <button
+          onClick={() => navigateTo('home')}
+          className="mt-4 px-4 py-2 bg-[#E50914] text-white rounded-xl text-sm font-bold"
+        >
+          Return Home
+        </button>
+      </div>
+    );
+  }
 
   const handleTimeUpdate = () => {
     if (videoRef.current) {
@@ -152,12 +171,6 @@ export default function WatchView() {
     }
   };
 
-  const seekRelative = (seconds) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = Math.max(0, Math.min(duration, videoRef.current.currentTime + seconds));
-    }
-  };
-
   const handleVolumeChange = (e) => {
     const val = parseFloat(e.target.value);
     setVolume(val);
@@ -167,32 +180,11 @@ export default function WatchView() {
     }
   };
 
-  const toggleMute = () => {
-    if (!videoRef.current) return;
-    if (isMuted) {
-      videoRef.current.muted = false;
-      videoRef.current.volume = volume || 0.8;
-      setIsMuted(false);
-    } else {
-      videoRef.current.muted = true;
-      setIsMuted(true);
-    }
-  };
-
   const handleSpeedChange = (speed) => {
     setPlaybackSpeed(speed);
     if (videoRef.current) videoRef.current.playbackRate = speed;
     setShowSpeedMenu(false);
     showToast(`Speed: ${speed}x`, 'info');
-  };
-
-  const toggleFullscreen = () => {
-    if (!playerWrapperRef.current) return;
-    if (!document.fullscreenElement) {
-      playerWrapperRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
-    } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
-    }
   };
 
   const togglePiP = async () => {
@@ -219,7 +211,7 @@ export default function WatchView() {
   };
 
   return (
-    <div className="pt-24 pb-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 animate-fade-in lg:pl-8">
+    <div className="pt-24 pb-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 animate-fade-in">
       
       {/* Back Navigation Button */}
       <button

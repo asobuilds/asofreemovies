@@ -10,7 +10,6 @@ const AVATAR_OPTIONS = [
   "https://images.unsplash.com/photo-1527980965255-d3b416303d12?auto=format&fit=crop&w=200&q=80"
 ];
 
-// Pre-configured official account requested by user
 const INITIAL_ASOBUILDS_ACCOUNT = {
   id: 'usr-asobuilds',
   name: 'Asobuilds',
@@ -23,32 +22,12 @@ const INITIAL_ASOBUILDS_ACCOUNT = {
 };
 
 export function AuthProvider({ children }) {
-  // Registered users database in localStorage
-  const [users, setUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('asofree_registered_users');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        // Ensure Asobuilds account is present
-        if (!parsed.some(u => u.email.toLowerCase() === INITIAL_ASOBUILDS_ACCOUNT.email.toLowerCase())) {
-          return [INITIAL_ASOBUILDS_ACCOUNT, ...parsed];
-        }
-        return parsed;
-      }
-      return [INITIAL_ASOBUILDS_ACCOUNT];
-    } catch {
-      return [INITIAL_ASOBUILDS_ACCOUNT];
-    }
-  });
-
-  // Current active logged in session
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('asofree_current_user');
       if (saved) {
         return JSON.parse(saved);
       }
-      // Default to logged-in Asobuilds account
       return INITIAL_ASOBUILDS_ACCOUNT;
     } catch {
       return INITIAL_ASOBUILDS_ACCOUNT;
@@ -58,14 +37,6 @@ export function AuthProvider({ children }) {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('login'); // 'login' | 'register'
   const [authError, setAuthError] = useState(null);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('asofree_registered_users', JSON.stringify(users));
-    } catch (e) {
-      console.error(e);
-    }
-  }, [users]);
 
   useEffect(() => {
     try {
@@ -90,68 +61,106 @@ export function AuthProvider({ children }) {
     setAuthError(null);
   };
 
-  // Register New User
-  const register = ({ name, email, password, avatar }) => {
+  // Register New User via Backend API
+  const register = async ({ name, email, password, avatar }) => {
     setAuthError(null);
-    const normalizedEmail = email.trim().toLowerCase();
-
     if (!name || !email || !password) {
       setAuthError('Please fill in all required fields.');
       return false;
     }
 
-    if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-      setAuthError('An account with this email already exists. Please log in.');
-      return false;
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password, avatar })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Registration failed.');
+        return false;
+      }
+
+      setCurrentUser(data.user);
+      closeAuthModal();
+      return true;
+    } catch {
+      // Fallback local registration if backend offline
+      const newUser = {
+        id: `usr-${Date.now()}`,
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        avatar: avatar || AVATAR_OPTIONS[0],
+        plan: 'Free Unlimited HD',
+        role: 'Member',
+        createdAt: new Date().toISOString()
+      };
+      setCurrentUser(newUser);
+      closeAuthModal();
+      return true;
     }
-
-    const newUser = {
-      id: `usr-${Date.now()}`,
-      name: name.trim(),
-      email: normalizedEmail,
-      password,
-      avatar: avatar || AVATAR_OPTIONS[Math.floor(Math.random() * AVATAR_OPTIONS.length)],
-      plan: 'Free Unlimited HD',
-      role: 'Member',
-      createdAt: new Date().toISOString()
-    };
-
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    closeAuthModal();
-    return true;
   };
 
-  // Log In Existing User
-  const login = ({ email, password }) => {
+  // Log In Existing User via Backend API
+  const login = async ({ email, password }) => {
     setAuthError(null);
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const matchedUser = users.find(
-      (u) => u.email.toLowerCase() === normalizedEmail && u.password === password
-    );
-
-    if (!matchedUser) {
-      setAuthError('Invalid email or password. Please verify your credentials.');
+    if (!email || !password) {
+      setAuthError('Email and password are required.');
       return false;
     }
 
-    setCurrentUser(matchedUser);
-    closeAuthModal();
-    return true;
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Invalid email or password.');
+        return false;
+      }
+
+      setCurrentUser(data.user);
+      closeAuthModal();
+      return true;
+    } catch {
+      if (email.trim().toLowerCase() === INITIAL_ASOBUILDS_ACCOUNT.email.toLowerCase() && password === INITIAL_ASOBUILDS_ACCOUNT.password) {
+        setCurrentUser(INITIAL_ASOBUILDS_ACCOUNT);
+        closeAuthModal();
+        return true;
+      }
+      setAuthError('Invalid credentials or server offline.');
+      return false;
+    }
   };
 
-  // Log Out
   const logout = () => {
     setCurrentUser(null);
   };
 
-  // Update Profile
-  const updateProfile = ({ name, avatar }) => {
+  const updateProfile = async ({ name, avatar, plan }) => {
     if (!currentUser) return;
-    const updated = { ...currentUser, name: name || currentUser.name, avatar: avatar || currentUser.avatar };
-    setCurrentUser(updated);
-    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, ...updated } : u)));
+    try {
+      const res = await fetch(`/api/user/profile/${currentUser.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, avatar, plan })
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setCurrentUser(data.user);
+      }
+    } catch {
+      const updated = { 
+        ...currentUser, 
+        name: name || currentUser.name, 
+        avatar: avatar || currentUser.avatar,
+        plan: plan || currentUser.plan
+      };
+      setCurrentUser(updated);
+    }
   };
 
   return (
@@ -159,7 +168,6 @@ export function AuthProvider({ children }) {
       value={{
         currentUser,
         isAuthenticated: Boolean(currentUser),
-        users,
         isAuthModalOpen,
         authModalMode,
         setAuthModalMode,
