@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Play, 
@@ -10,9 +10,9 @@ import {
   Calendar, 
   Volume2, 
   Tv, 
-  Sparkles,
-  Share2
+  Sparkles
 } from 'lucide-react';
+import { movieApi } from '../services/movieApi';
 
 export default function MovieDetailsModal({ 
   movie, 
@@ -20,14 +20,31 @@ export default function MovieDetailsModal({
   onStream, 
   onDownload, 
   isInWatchlist, 
-  onToggleWatchlist,
-  allMovies = []
+  onToggleWatchlist
 }) {
-  if (!movie) return null;
+  const [detailedMovie, setDetailedMovie] = useState(movie);
+  const [similar, setSimilar] = useState([]);
 
-  const similarMovies = allMovies
-    .filter(m => m.id !== movie.id && m.genres.some(g => movie.genres.includes(g)))
-    .slice(0, 4);
+  useEffect(() => {
+    if (!movie) return;
+    setDetailedMovie(movie);
+    movieApi.fetchMovieDetails(movie.id)
+      .then(res => {
+        if (res) {
+          if (res.movie) setDetailedMovie(res.movie);
+          if (res.similar) setSimilar(res.similar);
+        }
+      })
+      .catch(() => {});
+  }, [movie]);
+
+  if (!movie) return null;
+  const currentMovie = detailedMovie || movie;
+  const posterUrl = currentMovie.backdrop || currentMovie.banner || currentMovie.poster;
+  const castList = currentMovie.cast || ['Leading Cast', 'Supporting Cast'];
+  const crewList = currentMovie.crew || [{ name: 'TMDB Director', job: 'Director' }];
+  const genreList = currentMovie.genre || currentMovie.genres || ['Action', 'Drama'];
+  const displaySimilar = similar.length > 0 ? similar : [];
 
   return (
     <div 
@@ -40,11 +57,19 @@ export default function MovieDetailsModal({
       >
         {/* Backdrop Banner Header */}
         <div className="relative h-64 sm:h-80 md:h-96 w-full overflow-hidden bg-gray-900">
-          <img
-            src={movie.backdrop}
-            alt={movie.title}
-            className="w-full h-full object-cover filter brightness-70"
-          />
+          {currentMovie.trailerKey ? (
+            <iframe
+              src={`https://www.youtube.com/embed/${currentMovie.trailerKey}?autoplay=1&mute=1&controls=0&loop=1`}
+              title="Official Trailer"
+              className="w-full h-full object-cover pointer-events-none filter brightness-90 scale-125"
+            />
+          ) : (
+            <img
+              src={posterUrl}
+              alt={currentMovie.title}
+              className="w-full h-full object-cover filter brightness-70"
+            />
+          )}
 
           {/* Gradients */}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0f121d] via-[#0f121d]/40 to-transparent" />
@@ -64,22 +89,22 @@ export default function MovieDetailsModal({
             <div className="space-y-2 max-w-xl">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                 <span className="px-2 py-0.5 rounded bg-rose-600 text-white">
-                  {movie.quality}
+                  1080p FHD
                 </span>
                 <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  {movie.matchRate}% Match
+                  98% Match
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white/10 text-gray-300">
-                  {movie.ageRating}
+                  {currentMovie.ageRating || 'PG-13'}
                 </span>
                 <span className="text-gray-300 flex items-center gap-1">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  {movie.rating} / 10
+                  {currentMovie.rating} / 10
                 </span>
               </div>
 
               <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight drop-shadow-md">
-                {movie.title}
+                {currentMovie.title}
               </h2>
             </div>
 
@@ -87,7 +112,7 @@ export default function MovieDetailsModal({
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 onClick={() => {
-                  onStream(movie);
+                  onStream(currentMovie);
                   onClose();
                 }}
                 className="px-5 py-3 rounded-xl bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 hover:scale-105 active:scale-95 transition-all"
@@ -97,7 +122,7 @@ export default function MovieDetailsModal({
               </button>
 
               <button
-                onClick={() => onDownload(movie)}
+                onClick={() => onDownload(currentMovie)}
                 className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm flex items-center gap-2 border border-white/15 backdrop-blur-md hover:scale-105 active:scale-95 transition-all"
                 title="Download Movie"
               >
@@ -106,7 +131,7 @@ export default function MovieDetailsModal({
               </button>
 
               <button
-                onClick={() => onToggleWatchlist(movie.id)}
+                onClick={() => onToggleWatchlist(currentMovie.id)}
                 className={`p-3 rounded-xl border transition-all ${
                   isInWatchlist
                     ? 'bg-rose-500/20 border-rose-500/40 text-rose-300'
@@ -133,7 +158,7 @@ export default function MovieDetailsModal({
                   Storyline
                 </h4>
                 <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                  {movie.description}
+                  {currentMovie.description}
                 </p>
               </div>
 
@@ -161,36 +186,25 @@ export default function MovieDetailsModal({
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Download Sizes preview */}
+            {/* Right 1 Col: Director, Crew, Cast, Genres */}
+            <div className="space-y-4 border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-6 text-xs">
               <div>
-                <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                  Available Offline Storage Options
-                </h4>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {Object.entries(movie.fileSizes).map(([res, sz]) => (
-                    <span 
-                      key={res}
-                      className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-gray-300 font-medium"
-                    >
-                      <strong className="text-white">{res}:</strong> {sz}
+                <span className="text-gray-400 block mb-1">Director & Crew</span>
+                <div className="space-y-1">
+                  {crewList.map((c, i) => (
+                    <span key={i} className="text-white font-semibold block text-sm">
+                      {c.name} <span className="text-[10px] text-gray-400 font-normal">({c.job})</span>
                     </span>
                   ))}
                 </div>
-              </div>
-            </div>
-
-            {/* Right 1 Col: Director, Cast, Genres */}
-            <div className="space-y-4 border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-6 text-xs">
-              <div>
-                <span className="text-gray-400 block mb-1">Director</span>
-                <span className="text-white font-semibold text-sm">{movie.director}</span>
               </div>
 
               <div>
                 <span className="text-gray-400 block mb-1.5">Top Cast</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {movie.cast.map((actor) => (
+                  {castList.map((actor) => (
                     <span 
                       key={actor}
                       className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-200"
@@ -204,7 +218,7 @@ export default function MovieDetailsModal({
               <div>
                 <span className="text-gray-400 block mb-1.5">Genres</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {movie.genres.map((g) => (
+                  {genreList.map((g) => (
                     <span 
                       key={g}
                       className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 font-semibold"
@@ -218,14 +232,14 @@ export default function MovieDetailsModal({
               <div className="pt-2">
                 <span className="text-gray-400 block mb-1">Runtime</span>
                 <span className="text-white font-semibold flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-gray-400" /> {movie.duration} ({movie.durationMinutes} mins)
+                  <Clock className="w-3.5 h-3.5 text-gray-400" /> {currentMovie.duration}
                 </span>
               </div>
 
               <div>
-                <span className="text-gray-400 block mb-1">Release Year</span>
+                <span className="text-gray-400 block mb-1">Release Date</span>
                 <span className="text-white font-semibold flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-gray-400" /> {movie.year}
+                  <Calendar className="w-3.5 h-3.5 text-gray-400" /> {currentMovie.releaseDate}
                 </span>
               </div>
             </div>
@@ -233,24 +247,23 @@ export default function MovieDetailsModal({
           </div>
 
           {/* Similar Recommended Movies */}
-          {similarMovies.length > 0 && (
+          {displaySimilar.length > 0 && (
             <div className="pt-4 border-t border-white/10">
               <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-                More Like This
+                More Like This & Recommendations
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {similarMovies.map((sim) => (
+                {displaySimilar.slice(0, 4).map((sim) => (
                   <div
                     key={sim.id}
                     onClick={() => {
-                      onClose();
-                      onStream(sim);
+                      setDetailedMovie(sim);
                     }}
                     className="group relative rounded-xl overflow-hidden bg-black/40 border border-white/10 cursor-pointer hover:border-rose-500/50 transition-all"
                   >
                     <div className="aspect-[16/10] overflow-hidden">
                       <img
-                        src={sim.backdrop}
+                        src={sim.banner || sim.poster}
                         alt={sim.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
@@ -260,7 +273,7 @@ export default function MovieDetailsModal({
                         {sim.title}
                       </h5>
                       <span className="text-[10px] text-gray-400">
-                        {sim.year} • {sim.rating} ★
+                        {sim.releaseDate} • {sim.rating} ★
                       </span>
                     </div>
                   </div>

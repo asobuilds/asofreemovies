@@ -1,0 +1,60 @@
+import React from 'react';
+import { Star, ArrowRight } from 'lucide-react';
+import MovieCard from '../components/MovieCard';
+import { useMovies } from '../context/MovieContext';
+
+export default function FavoritesView() {
+  const { movies, favorites, navigateTo } = useMovies();
+
+  const favoriteMovies = movies.filter((m) => favorites.includes(m.id));
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16 space-y-8 animate-fade-in">
+      
+      {/* Header */}
+      <div className="pb-6 border-b border-white/10">
+        <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-widest mb-1.5">
+          <Star className="w-3.5 h-3.5 fill-amber-400" />
+          <span>Top Favorites</span>
+        </div>
+
+        <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight font-['Poppins']">
+          My Favorites
+        </h1>
+
+        <p className="text-sm text-gray-400 mt-1">
+          {favoriteMovies.length} {favoriteMovies.length === 1 ? 'title' : 'titles'} marked as your favorite masterpieces on Asofreemovies
+        </p>
+      </div>
+
+      {/* Grid or Empty State */}
+      {favoriteMovies.length === 0 ? (
+        <div className="py-24 text-center space-y-4 max-w-md mx-auto">
+          <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto text-gray-500">
+            <Star className="w-8 h-8 text-amber-400/50" />
+          </div>
+          <h3 className="text-xl font-bold text-white font-['Poppins']">
+            No Favorites Added Yet
+          </h3>
+          <p className="text-xs text-gray-400 leading-relaxed">
+            Click the star icon on any movie or series to add it to your personal favorites collection.
+          </p>
+          <button
+            onClick={() => navigateTo('home')}
+            className="px-5 py-2.5 rounded-xl bg-[#E50914] hover:bg-red-700 text-white font-bold text-xs shadow-lg transition-colors inline-flex items-center gap-2"
+          >
+            <span>Explore Catalog</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
+          {favoriteMovies.map((movie) => (
+            <MovieCard key={movie.id} movie={movie} />
+          ))}
+        </div>
+      )}
+
+    </div>
+  );
+}

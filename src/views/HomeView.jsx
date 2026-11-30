@@ -6,7 +6,7 @@ import { useMovies } from '../context/MovieContext';
 import { Smartphone } from 'lucide-react';
 
 export default function HomeView() {
-  const { movies, loading, continueWatching, navigateTo } = useMovies();
+  const { movies, loading, continueWatching, becauseYouWatched, similarToWatchlist, analytics, navigateTo } = useMovies();
 
   if (loading) {
     return (
@@ -26,6 +26,8 @@ export default function HomeView() {
   const continueWatchingMovies = continueWatching
     .map(c => movies.find(m => m.id === c.movieId))
     .filter(Boolean);
+
+  const genreTrending = movies.filter(m => m.genre && m.genre.includes(analytics.favoriteGenre));
 
   return (
     <div className="space-y-4 animate-fade-in">
@@ -81,6 +83,33 @@ export default function HomeView() {
             title="⏱️ Continue Watching"
             subtitle="Resume your recently streamed titles"
             movies={continueWatchingMovies}
+          />
+        )}
+
+        {/* Personalized: Because You Watched */}
+        {becauseYouWatched.length > 0 && (
+          <MovieRow
+            title="🎯 Because You Watched"
+            subtitle="Tailored picks based on your recent viewing history"
+            movies={becauseYouWatched}
+          />
+        )}
+
+        {/* Personalized: Similar To Your Watchlist */}
+        {similarToWatchlist.length > 0 && (
+          <MovieRow
+            title="✨ Similar To Your Watchlist"
+            subtitle="Titles matching your saved favorites and bookmarks"
+            movies={similarToWatchlist}
+          />
+        )}
+
+        {/* Personalized: Trending In Your Favorite Genres */}
+        {genreTrending.length > 0 && (
+          <MovieRow
+            title={`📈 Trending In ${analytics.favoriteGenre}`}
+            subtitle={`Top picks in your most watched genre (${analytics.favoriteGenre})`}
+            movies={genreTrending}
           />
         )}
 

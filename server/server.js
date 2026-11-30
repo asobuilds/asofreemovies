@@ -675,6 +675,71 @@ app.post('/api/user/history/:userId', (req, res) => {
   return res.json({ history });
 });
 
+const favoritesDB = new Map([['usr-asobuilds', ['mov-01']]]);
+const watchPartyRoomsDB = new Map();
+
+// Favorites Endpoints
+app.get('/api/user/favorites/:userId', (req, res) => {
+  const { userId } = req.params;
+  const favorites = favoritesDB.get(userId) || [];
+  return res.json({ favorites });
+});
+
+app.post('/api/user/favorites/:userId', (req, res) => {
+  const { userId } = req.params;
+  const { movieId } = req.body;
+  if (!movieId) return res.status(400).json({ error: 'movieId required.' });
+
+  let list = favoritesDB.get(userId) || [];
+  if (list.includes(movieId)) {
+    list = list.filter(id => id !== movieId);
+  } else {
+    list.push(movieId);
+  }
+  favoritesDB.set(userId, list);
+  return res.json({ favorites: list });
+});
+
+// Watch Party Endpoints
+app.post('/api/watchparty/create', (req, res) => {
+  const { hostId, movieId } = req.body;
+  const roomId = `room-${Math.random().toString(36).substring(2, 8)}`;
+  const room = {
+    roomId,
+    hostId: hostId || 'usr-asobuilds',
+    movieId: movieId || 'mov-01',
+    currentTime: 0,
+    isPlaying: false,
+    participants: [hostId || 'usr-asobuilds'],
+    updatedAt: new Date().toISOString()
+  };
+  watchPartyRoomsDB.set(roomId, room);
+  return res.json({ room });
+});
+
+app.get('/api/watchparty/room/:roomId', (req, res) => {
+  const { roomId } = req.params;
+  const room = watchPartyRoomsDB.get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+  return res.json({ room });
+});
+
+app.post('/api/watchparty/sync/:roomId', (req, res) => {
+  const { roomId } = req.params;
+  const { currentTime, isPlaying, userId } = req.body;
+  const room = watchPartyRoomsDB.get(roomId);
+  if (!room) return res.status(404).json({ error: 'Room not found' });
+
+  if (currentTime !== undefined) room.currentTime = currentTime;
+  if (isPlaying !== undefined) room.isPlaying = isPlaying;
+  if (userId && !room.participants.includes(userId)) {
+    room.participants.push(userId);
+  }
+  room.updatedAt = new Date().toISOString();
+  watchPartyRoomsDB.set(roomId, room);
+  return res.json({ room });
+});
+
 // Start Express Server
 app.listen(PORT, () => {
   console.log(`\n======================================================`);

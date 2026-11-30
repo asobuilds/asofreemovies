@@ -3,7 +3,6 @@ import {
   Film, 
   Search, 
   X, 
-  User, 
   Heart, 
   DownloadCloud, 
   LogOut, 
@@ -12,7 +11,9 @@ import {
   Tv, 
   Clapperboard, 
   Menu, 
-  Radio
+  Radio,
+  Bell,
+  Star
 } from 'lucide-react';
 import { useMovies } from '../context/MovieContext';
 import { useAuth } from '../context/AuthContext';
@@ -37,8 +38,10 @@ export default function Navbar({ onToggleSidebar }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const searchInputRef = useRef(null);
   const profileRef = useRef(null);
+  const notifRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -52,6 +55,9 @@ export default function Navbar({ onToggleSidebar }) {
     const handleClickOutside = (event) => {
       if (profileRef.current && !profileRef.current.contains(event.target)) {
         setIsProfileOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(event.target)) {
+        setIsNotifOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -200,6 +206,50 @@ export default function Navbar({ onToggleSidebar }) {
               </button>
             )}
           </form>
+
+          {/* Notification Bell */}
+          <div className="relative" ref={notifRef}>
+            <button
+              onClick={() => setIsNotifOpen(!isNotifOpen)}
+              className="relative w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 text-gray-300 hover:text-white flex items-center justify-center transition-colors"
+              aria-label="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#E50914] animate-pulse" />
+            </button>
+
+            {isNotifOpen && (
+              <div className="absolute right-0 mt-3 w-72 sm:w-80 rounded-2xl glass-panel bg-[#0d121f]/95 border border-white/15 shadow-2xl p-4 space-y-3 z-50 animate-fade-in text-xs">
+                <div className="flex items-center justify-between pb-2 border-b border-white/10 font-bold text-white">
+                  <span>Notifications</span>
+                  <span className="text-[10px] text-rose-400 bg-rose-500/20 px-2 py-0.5 rounded-full">3 New</span>
+                </div>
+                <div className="space-y-2">
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 space-y-1">
+                    <div className="font-bold text-white flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <span>New TMDB Releases Added</span>
+                    </div>
+                    <p className="text-[11px] text-gray-400">Hundreds of new blockbuster movies and series have been synced to your catalog.</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 space-y-1">
+                    <div className="font-bold text-white flex items-center gap-1.5">
+                      <Star className="w-3.5 h-3.5 text-[#00D2C4]" />
+                      <span>Favorites Updated</span>
+                    </div>
+                    <p className="text-[11px] text-gray-400">Your favorite genres have new top-rated masterpieces available for streaming.</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 space-y-1">
+                    <div className="font-bold text-white flex items-center gap-1.5">
+                      <Heart className="w-3.5 h-3.5 text-[#E50914]" />
+                      <span>Watchlist Sync Active</span>
+                    </div>
+                    <p className="text-[11px] text-gray-400">Your watchlist and viewing history are securely synced with cloud storage.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* User Account / Profile Button */}
           {isAuthenticated && currentUser ? (

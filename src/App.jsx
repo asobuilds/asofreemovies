@@ -14,6 +14,7 @@ import ExploreView from './views/ExploreView';
 import WatchView from './views/WatchView';
 import MyListView from './views/MyListView';
 import HistoryView from './views/HistoryView';
+import FavoritesView from './views/FavoritesView';
 
 function AppContent() {
   const { currentRoute, toastMessage } = useMovies();
@@ -36,6 +37,8 @@ function AppContent() {
         return <MyListView />;
       case 'history':
         return <HistoryView />;
+      case 'favorites':
+        return <FavoritesView />;
       default:
         return <HomeView />;
     }

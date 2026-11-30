@@ -21,8 +21,9 @@ export function MovieProvider({ children }) {
   const [selectedGenre, setSelectedGenre] = useState('All');
   const [sortBy, setSortBy] = useState('rating'); // 'rating' | 'newest' | 'title'
 
-  // Watchlist, Continue Watching, History state
+  // Watchlist, Continue Watching, History, Favorites state
   const [watchlist, setWatchlist] = useState(['mov-01', 'ser-01']);
+  const [favorites, setFavorites] = useState(['mov-01']);
   const [continueWatching, setContinueWatching] = useState([
     { movieId: 'mov-01', progress: 0.45, duration: 672, updatedAt: new Date().toISOString() }
   ]);
@@ -52,6 +53,14 @@ export function MovieProvider({ children }) {
       .then(res => res.json())
       .then(data => {
         if (data && data.watchlist) setWatchlist(data.watchlist);
+      })
+      .catch(() => {});
+
+    // Fetch favorites
+    fetch(`/api/user/favorites/${userId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.favorites) setFavorites(data.favorites);
       })
       .catch(() => {});
 
@@ -152,6 +161,70 @@ export function MovieProvider({ children }) {
     }
   };
 
+  const toggleFavorite = async (movieId) => {
+    const target = movies.find((m) => m.id === movieId);
+    const title = target ? target.title : 'Title';
+    const isAdding = !favorites.includes(movieId);
+
+    if (isAdding) {
+      showToast(`Added "${title}" to Favorites`, 'watchlist');
+    } else {
+      showToast(`Removed "${title}" from Favorites`, 'info');
+    }
+
+    setFavorites((prev) => {
+      if (prev.includes(movieId)) {
+        return prev.filter((id) => id !== movieId);
+      } else {
+        return [...prev, movieId];
+      }
+    });
+
+    if (currentUser) {
+      try {
+        await fetch(`/api/user/favorites/${currentUser.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ movieId })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const analytics = React.useMemo(() => {
+    const totalWatched = viewingHistory.length;
+    const genreCounts = {};
+    viewingHistory.forEach(h => {
+      const m = movies.find(x => x.id === h.movieId);
+      if (m && m.genre) {
+        m.genre.forEach(g => {
+          genreCounts[g] = (genreCounts[g] || 0) + 1;
+        });
+      }
+    });
+    const sortedGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]);
+    const favoriteGenre = sortedGenres.length > 0 ? sortedGenres[0][0] : 'Action';
+    return { totalWatched, favoriteGenre, genreBreakdown: sortedGenres };
+  }, [viewingHistory, movies]);
+
+  const becauseYouWatched = React.useMemo(() => {
+    const lastWatchedId = viewingHistory[0]?.movieId;
+    const lastWatched = movies.find(m => m.id === lastWatchedId) || movies[0];
+    if (!lastWatched) return [];
+    return movies.filter(m => m.id !== lastWatched.id && m.genre.some(g => lastWatched.genre.includes(g))).slice(0, 6);
+  }, [viewingHistory, movies]);
+
+  const similarToWatchlist = React.useMemo(() => {
+    const watchlistGenres = new Set();
+    watchlist.forEach(id => {
+      const m = movies.find(x => x.id === id);
+      if (m && m.genre) m.genre.forEach(g => watchlistGenres.add(g));
+    });
+    return movies.filter(m => !watchlist.includes(m.id) && m.genre.some(g => watchlistGenres.has(g))).slice(0, 6);
+  }, [watchlist, movies]);
+
   const updateContinueWatching = async (movieId, progress, duration) => {
     setContinueWatching((prev) => {
       const filtered = prev.filter(item => item.movieId !== movieId);
@@ -224,10 +297,15 @@ export function MovieProvider({ children }) {
     navigateToWatch,
     watchlist,
     toggleWatchlist,
+    favorites,
+    toggleFavorite,
     continueWatching,
     updateContinueWatching,
     viewingHistory,
     addToHistory,
+    becauseYouWatched,
+    similarToWatchlist,
+    analytics,
     isDownloadModalOpen,
     downloadTargetMovie,
     openDownloadModal,
